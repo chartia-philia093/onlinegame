@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>マルチプレイ・ブラックジャック (招待機能付き)</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: #1a472a;
+            color: #ffffff;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 { text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5); margin-bottom: 5px; }
+
+        /* 招待・部屋管理エリア */
+        .room-area {
+            background-color: rgba(0, 0, 0, 0.5);
+            padding: 15px 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            text-align: center;
+            border: 1px solid #ffd700;
+            width: 100%;
+            max-width: 500px;
+        }
+        .invite-btn {
+            background-color: #00ffcc;
+            color: #111;
+            padding: 5px 15px;
+            font-size: 14px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 8px;
+            font-weight: bold;
+        }
+
+        .game-container {
+            width: 100%;
+            max-width: 1200px;
+            background-color: rgba(0, 0, 0, 0.3);
+            border-radius: 15px;
+            padding: 20px;
+        }
+        .dealer-area {
+            text-align: center;
+            background-color: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            border: 2px solid #ffd700;
+        }
+        .players-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+        .player-seat {
+            background-color: rgba(0, 0, 0, 0.5);
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            padding: 10px;
+            text-align: center;
+        }
+        .player-seat.is-me {
+            border: 2px solid #ff9900;
+            background-color: rgba(255, 153, 0, 0.1);
+        }
+        .card-container {
+            display: flex;
+            justify-content: center;
+            gap: 5px;
+            margin-top: 10px;
+            min-height: 70px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>オンライン・ブラックジャック</h1>
+    
+    <div class="room-area">
+        <div>現在の部屋ID: <strong id="roomDisplay">----</strong></div>
+        <div>現在の参加人数: <strong id="countDisplay">0</strong> / 10人</div>
+        <button class="invite-btn" onclick="copyInviteLink()">招待リンクをコピー</button>
+    </div>
+
+    <div class="game-container">
+        <div class="dealer-area">
+            <h3>ディーラー</h3>
+            <div class="card-container">待機中...</div>
+        </div>
+        <div class="players-grid" id="playersGrid"></div>
+    </div>
+
+    <script>
+        const socket = io();
+
+        // 1. URLから部屋IDを取得、無ければランダムに生成
+        const urlParams = new URLSearchParams(window.location.search);
+        let roomId = urlParams.get('room');
+        if (!roomId) {
+            roomId = Math.random().toString(36).substring(2, 8).toUpperCase(); // ランダムな6文字
+            window.history.replaceState({}, '', `?room=${roomId}`);
+        }
+
+        // 画面に部屋IDを表示
+        document.getElementById('roomDisplay').innerText = roomId;
+
+        // 2. プレイヤー名の入力（デモ用。実際は入力フォームを作ると良いです）
+        const name = prompt("あなたの名前を入力してください:") || "ゲスト";
+
+        // 3. サーバーの部屋に参加要請
+        socket.emit('join-room', { roomId: roomId, playerName: name });
+
+        // 4. サーバーから最新のプレイヤーリストを受け取って画面を更新
+        socket.on('update-players', (serverPlayers) => {
+            document.getElementById('countDisplay').innerText = serverPlayers.length;
+            
+            const grid = document.getElementById("playersGrid");
+            grid.innerHTML = ""; 
+
+            serverPlayers.forEach(player => {
+                const seat = document.createElement("div");
+                seat.className = "player-seat";
+                
+                // 自分の接続ID（socket.id）と同じならオレンジ枠にする
+                if (player.id === socket.id) {
+                    seat.classList.add("is-me");
+                }
+
+                const nameLabel = document.createElement("h4");
+                nameLabel.style.margin = "0 0 10px 0";
+                nameLabel.innerText = player.id === socket.id ? `${player.name} (あなた)` : player.name;
+                seat.appendChild(nameLabel);
+
+                const cardContainer = document.createElement("div");
+                cardContainer.className = "card-container";
+                cardContainer.innerText = "カード待ち...";
+                
+                seat.appendChild(cardContainer);
+                grid.appendChild(seat);
+            });
+        });
+
+        // 満員エラーなどの処理
+        socket.on('room-full', (msg) => {
+            alert(msg);
+        });
+
+        // 【招待リンクをクリップボードにコピーする関数】
+        function copyInviteLink() {
+            const inviteUrl = window.location.href;
+            navigator.clipboard.writeText(inviteUrl).then(() => {
+                alert("招待リンクをコピーしました！友達に送ってください。");
+            }).catch(err => {
+                alert("コピーに失敗しました。URLを直接コピーしてください。");
+            });
+        }
+    </script>
+</body>
+</html>
